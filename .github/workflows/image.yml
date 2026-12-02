@@ -4,6 +4,11 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE'
+      - '.github/dependabot.yml'
   workflow_dispatch:
 
 permissions:
