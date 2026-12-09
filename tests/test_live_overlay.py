@@ -185,3 +185,27 @@ class OverlayCacheTests(unittest.TestCase):
         self.assertEqual(len(pixels), 64*64*5//2)
         self.assertEqual(alpha[5*64+5], 255)
         self.assertEqual(alpha[40*64+40], 0)
+
+    def test_cycle_alternates_between_full_and_hidden_frames(self):
+        self.save((255, 0, 0, 255))
+        off = self.path.with_name('overlay_off.png')
+        Image.new('RGBA', (64, 64), (0, 0, 0, 0)).save(off)
+        self.path.with_name('overlay_cycle.json').write_text('{"enabled": true, "visible": 10, "hidden": 20}')
+        self.save((255, 0, 0, 255))
+        overlay = c.Overlay(self.cfg)
+        self.addCleanup(overlay.close)
+        self.assertEqual(overlay.cycle, (10, 20))
+        self.assertIs(overlay.frame(), overlay.snapshot[0])
+        overlay.started -= 15
+        self.assertIs(overlay.frame(), overlay.hidden)
+        self.assertIsNot(overlay.hidden, overlay.snapshot[0])
+        overlay.started -= 15
+        self.assertIs(overlay.frame(), overlay.snapshot[0])
+
+    def test_missing_cycle_files_disable_cycling(self):
+        self.save((255, 0, 0, 255))
+        overlay = c.Overlay(self.cfg)
+        self.addCleanup(overlay.close)
+        self.assertIsNone(overlay.cycle)
+        overlay.started -= 15
+        self.assertIs(overlay.frame(), overlay.snapshot[0])
