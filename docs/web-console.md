@@ -239,6 +239,18 @@ revision must reload the page before it can publish. A single Gunicorn instance 
 four threads is configured to serialise writes; do not increase the number of
 workers or replicate the service without adding an inter-process lock.
 
+## Cycling text zones
+
+Tick **Afficher par cycle** on a text zone so it appears and disappears instead of
+permanently covering the video. All ticked zones share one cycle, set above the
+zone list: **Durée visible** and **Durée masquée** (1 to 3600 seconds, default
+10 s visible / 20 s hidden). Unticked zones stay always visible.
+
+The console also writes `overlay_off.png` (the overlay without cycling zones) and
+`overlay_cycle.json` (the timings) next to `overlay.png`. The relay alternates
+between the two images; if either file is missing or invalid, cycling is simply
+disabled. The cycle restarts from the visible phase whenever the relay restarts.
+
 ## Stream information
 
 Every two seconds, the relay writes a JSON status into `relay-status`, read only by

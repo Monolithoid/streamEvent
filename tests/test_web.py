@@ -27,7 +27,26 @@ class ConsoleTests(unittest.TestCase):
         self.app = create_app(self.settings)
         self.client = self.app.test_client()
         self.zone = dict(label='Score', text='Équipe 12 – 8', x=10, y=10, width=280, height=60,
-                         size=20, color='#FFFFFFFF', background='#12345680')
+                         size=20, cycle=False, color='#FFFFFFFF', background='#12345680')
+
+    def test_cycle_zones_are_hidden_in_off_frame_and_timings_published(self):
+        self.authenticate()
+        zone = dict(self.zone, cycle=True)
+        document = dict(zones=[zone], revision=0, cycle=dict(visible=5, hidden=7))
+        response = self.post('/api/overlay', document)
+        self.assertEqual(response.status_code, 200)
+        directory = Path(self.temp.name)
+        self.assertEqual(json.loads((directory / 'overlay_cycle.json').read_text()),
+                         dict(visible=5, hidden=7, enabled=True))
+        full = Image.open(directory / 'overlay.png')
+        off = Image.open(directory / 'overlay_off.png')
+        self.assertGreater(full.getpixel((20, 20))[3], 0)
+        self.assertEqual(off.getpixel((20, 20))[3], 0)
+
+    def test_invalid_cycle_duration_is_rejected(self):
+        self.authenticate()
+        document = dict(zones=[self.zone], revision=0, cycle=dict(visible=0, hidden=7))
+        self.assertEqual(self.post('/api/overlay', document).status_code, 400)
 
     def get_bytes(self, path):
         with self.client.get(path) as response:

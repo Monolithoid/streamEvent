@@ -52,15 +52,29 @@ def validate(document, width, height):
             if not isinstance(value, str) or not re.fullmatch(r'#[0-9a-fA-F]{8}', value):
                 raise ValueError('Couleur attendue au format #RRGGBBAA.')
             cleaned[key] = value
+        if type(zone.get('cycle', False)) is not bool:
+            raise ValueError('Champ cycle invalide.')
+        cleaned['cycle'] = zone.get('cycle', False)
         zones.append(cleaned)
-    return {'zones': zones}
+    cycle = document.get('cycle', {'visible': 10, 'hidden': 20})
+    if not isinstance(cycle, dict):
+        raise ValueError('Cycle invalide.')
+    cycle_clean = {}
+    for key in ('visible', 'hidden'):
+        value = cycle.get(key)
+        if type(value) is not int or not 1 <= value <= 3600:
+            raise ValueError(f'Durée {key} invalide : 1 à 3600 secondes.')
+        cycle_clean[key] = value
+    return {'zones': zones, 'cycle': cycle_clean}
 
 
-def render(document, base, width, height, font_path):
+def render(document, base, width, height, font_path, hide_cycle=False):
     image = Image.new('RGBA', (width, height))
     with Image.open(base) as source:
         image.alpha_composite(source.convert('RGBA'))
     for zone in document['zones']:
+        if hide_cycle and zone.get('cycle'):
+            continue
         layer = Image.new('RGBA', (zone['width'], zone['height']), zone['background'])
         draw = ImageDraw.Draw(layer)
         font = ImageFont.truetype(font_path, zone['size'])
@@ -113,10 +127,20 @@ def create_app(settings=None):
     directory = Path(cfg['DATA_DIR'])
     directory.mkdir(parents=True, exist_ok=True)
     state_file, png = directory / 'state.json', directory / 'overlay.png'
+    png_off, cycle_file = directory / 'overlay_off.png', directory / 'overlay_cycle.json'
     lock = threading.Lock()
+
+    def publish_files(document, content):
+        # The relay reloads when overlay.png changes, so write it last.
+        off = render(document, cfg['BASE_IMAGE'], cfg['WIDTH'], cfg['HEIGHT'], cfg['FONT_PATH'], hide_cycle=True)
+        enabled = any(zone.get('cycle') for zone in document['zones'])
+        atomic_write(png_off, off)
+        atomic_write(cycle_file, json.dumps(dict(document['cycle'], enabled=enabled)).encode())
+        atomic_write(png, content)
+
     if not state_file.exists():
-        initial = {'zones': [], 'revision': 0}
-        atomic_write(png, render(initial, cfg['BASE_IMAGE'], cfg['WIDTH'], cfg['HEIGHT'], cfg['FONT_PATH']))
+        initial = {'zones': [], 'revision': 0, 'cycle': {'visible': 10, 'hidden': 20}}
+        publish_files(initial, render(initial, cfg['BASE_IMAGE'], cfg['WIDTH'], cfg['HEIGHT'], cfg['FONT_PATH']))
         atomic_write(state_file, json.dumps(initial).encode())
 
     @app.before_request
@@ -184,6 +208,7 @@ def create_app(settings=None):
     def overlay():
         with lock:
             state = json.loads(state_file.read_text())
+            state.setdefault('cycle', {'visible': 10, 'hidden': 20})
             return dict(state, width=cfg['WIDTH'], height=cfg['HEIGHT'], sha256=hashlib.sha256(png.read_bytes()).hexdigest())
 
     @app.get('/api/overlay.png')
@@ -206,7 +231,7 @@ def create_app(settings=None):
             if document.get('revision') != current['revision']:
                 return jsonify(error='Une autre console a modifié l’overlay. Rechargez la page pour récupérer sa version.'), 409
             cleaned.update(revision=current['revision'] + 1, updated_at=time.time())
-            atomic_write(png, content)
+            publish_files(cleaned, content)
             atomic_write(state_file, json.dumps(cleaned, ensure_ascii=False).encode())
         return dict(cleaned, sha256=hashlib.sha256(content).hexdigest())
 

@@ -46,7 +46,15 @@ function field(zone, key, title, type = 'text') {
   input.addEventListener('input', () => {zone[key] = type === 'number' ? Number(input.value) : input.value; changed();});
   label.append(input); return label;
 }
+function cycleInput(key, title) {
+  const label = document.createElement('label'); label.textContent = title;
+  const input = document.createElement('input'); input.type = 'number'; input.min = 1; input.max = 3600; input.value = model.cycle[key];
+  input.addEventListener('input', () => {model.cycle[key] = Number(input.value); changed();});
+  label.append(input); return label;
+}
 function drawEditor() {
+  model.cycle ||= {visible: 10, hidden: 20};
+  $('cycle').replaceChildren(cycleInput('visible', 'Durée visible (s)'), cycleInput('hidden', 'Durée masquée (s)'));
   $('zones').replaceChildren(); $('empty').hidden = model.zones.length !== 0;
   $('add').disabled = model.zones.length >= 24;
   model.zones.forEach((zone, index) => {
@@ -56,12 +64,16 @@ function drawEditor() {
     remove.onclick = () => {model.zones.splice(index,1); drawEditor(); changed();}; head.append(remove); block.append(head, field(zone,'text','Texte affiché'));
     const grid = document.createElement('div'); grid.className = 'grid';
     for (const [key,label] of [['x','Position X'],['y','Position Y'],['size','Taille du texte'],['width','Largeur'],['height','Hauteur']]) grid.append(field(zone,key,label,'number'));
-    block.append(grid,field(zone,'color','Texte · #RRGGBBAA'),field(zone,'background','Fond · #RRGGBBAA (00 = transparent)'));
+    const cyc = document.createElement('label'); cyc.className = 'check';
+    const box = document.createElement('input'); box.type = 'checkbox'; box.checked = !!zone.cycle;
+    box.addEventListener('change', () => {zone.cycle = box.checked; changed();});
+    cyc.append(box, ' Afficher par cycle (apparaît puis disparaît, voir durées ci-dessus)');
+    block.append(grid,cyc,field(zone,'color','Texte · #RRGGBBAA'),field(zone,'background','Fond · #RRGGBBAA (00 = transparent)'));
     $('zones').append(block);
   });
 }
 function newZone(label, text, x, y, width, height, size) {
-  return {label,text,x,y,width: Math.min(width,model.width-x),height: Math.min(height,model.height-y),size,color:'#FFFFFFFF',background:'#10151BE6'};
+  return {label,text,x,y,width: Math.min(width,model.width-x),height: Math.min(height,model.height-y),size,cycle:false,color:'#FFFFFFFF',background:'#10151BE6'};
 }
 $('add').onclick = () => {model.zones.push(newZone('Nouvelle zone','Votre texte',0,0,500,100,36));drawEditor();changed();};
 $('preset').onclick = () => {
