@@ -59,16 +59,23 @@ function drawEditor() {
   $('add').disabled = model.zones.length >= 24;
   model.zones.forEach((zone, index) => {
     const block = document.createElement('article'); block.className = 'zone';
-    const head = document.createElement('div'); head.className = 'zonehead'; head.append(field(zone, 'label', 'Nom de la zone (éditeur uniquement)'));
+    const content = document.createElement('div'); content.className = 'zonecontent';
+    content.append(field(zone, 'label', 'Nom de la zone (éditeur uniquement)'), field(zone, 'text', 'Contenu textuel'));
+    const options = document.createElement('div'); options.className = 'zoneoptions';
+    const head = document.createElement('div'); head.className = 'zonehead';
+    const title = document.createElement('span'); title.className = 'eyebrow'; title.textContent = 'OPTIONS D’AFFICHAGE';
     const remove = document.createElement('button'); remove.textContent = 'Supprimer'; remove.className = 'danger';
-    remove.onclick = () => {model.zones.splice(index,1); drawEditor(); changed();}; head.append(remove); block.append(head, field(zone,'text','Texte affiché'));
-    const grid = document.createElement('div'); grid.className = 'grid';
+    remove.onclick = () => {model.zones.splice(index,1); drawEditor(); changed();}; head.append(title, remove);
+    const grid = document.createElement('div'); grid.className = 'grid five';
     for (const [key,label] of [['x','Position X'],['y','Position Y'],['size','Taille du texte'],['width','Largeur'],['height','Hauteur']]) grid.append(field(zone,key,label,'number'));
+    const colors = document.createElement('div'); colors.className = 'grid two';
+    colors.append(field(zone,'color','Texte · #RRGGBBAA'),field(zone,'background','Fond · #RRGGBBAA (00 = transparent)'));
     const cyc = document.createElement('label'); cyc.className = 'check';
     const box = document.createElement('input'); box.type = 'checkbox'; box.checked = !!zone.cycle;
     box.addEventListener('change', () => {zone.cycle = box.checked; changed();});
-    cyc.append(box, ' Afficher par cycle (apparaît puis disparaît, voir durées ci-dessus)');
-    block.append(grid,cyc,field(zone,'color','Texte · #RRGGBBAA'),field(zone,'background','Fond · #RRGGBBAA (00 = transparent)'));
+    cyc.append(box, ' Afficher par cycle (apparaît puis disparaît)');
+    options.append(head, grid, colors, cyc);
+    block.append(content, options);
     $('zones').append(block);
   });
 }
