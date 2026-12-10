@@ -251,6 +251,20 @@ The console also writes `overlay_off.png` (the overlay without cycling zones) an
 between the two images; if either file is missing or invalid, cycling is simply
 disabled. The cycle restarts from the visible phase whenever the relay restarts.
 
+## Pasting a schedule (phone-friendly)
+
+Tick **Collage rapide** in the options of a text zone to give it a **Coller et diffuser** button (off by default, so the score or title cannot be overwritten by mistake). Copy the schedule text on the
+tournament page, open the console, and tap the button: the clipboard content
+replaces the zone text and the overlay is published immediately. A schedule copied
+from the tournament page is reformatted to one line per match, for example
+`20:00 T2 ESSEC-1 8-6 LOUVRES-2 · Pool B` (24-hour time; court and scores are
+omitted when the page does not show them yet, giving `20:00 ESSEC-1 – LOUVRES-2`).
+Any other text only has its blank lines and extra spaces removed. Text is limited to 2000 characters per zone, and it is
+clipped to the zone size, so size the zone for the expected number of lines.
+
+The browser may ask permission to read the clipboard the first time. If it is
+refused, paste into the text field by hand and use **Valider et diffuser**.
+
 ## Stream information
 
 Every two seconds, the relay writes a JSON status into `relay-status`, read only by

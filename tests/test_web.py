@@ -27,7 +27,7 @@ class ConsoleTests(unittest.TestCase):
         self.app = create_app(self.settings)
         self.client = self.app.test_client()
         self.zone = dict(label='Score', text='Équipe 12 – 8', x=10, y=10, width=280, height=60,
-                         size=20, cycle=False, color='#FFFFFFFF', background='#12345680')
+                         size=20, cycle=False, paste=False, color='#FFFFFFFF', background='#12345680')
 
     def test_cycle_zones_are_hidden_in_off_frame_and_timings_published(self):
         self.authenticate()
@@ -42,6 +42,13 @@ class ConsoleTests(unittest.TestCase):
         off = Image.open(directory / 'overlay_off.png')
         self.assertGreater(full.getpixel((20, 20))[3], 0)
         self.assertEqual(off.getpixel((20, 20))[3], 0)
+
+    def test_text_limit_is_2000_characters(self):
+        self.authenticate()
+        ok = dict(self.zone, text='a' * 2000)
+        self.assertEqual(self.post('/api/overlay', dict(zones=[ok], revision=0, cycle=dict(visible=5, hidden=7))).status_code, 200)
+        bad = dict(self.zone, text='a' * 2001)
+        self.assertEqual(self.post('/api/preview', dict(zones=[bad], revision=1, cycle=dict(visible=5, hidden=7))).status_code, 400)
 
     def test_invalid_cycle_duration_is_rejected(self):
         self.authenticate()
@@ -101,7 +108,7 @@ class ConsoleTests(unittest.TestCase):
         before = self.get_bytes('/api/overlay.png')
         for document in [None, {}, {'zones': [dict(self.zone, x=319)]},
                          {'zones': [dict(self.zone, color='red')]}, {'zones': [self.zone]*25},
-                         {'zones': [dict(self.zone, text='x'*501)]}]:
+                         {'zones': [dict(self.zone, text='x'*2001)]}]:
             self.assertEqual(self.post('/api/overlay', document).status_code, 400)
         self.assertEqual(self.get_bytes('/api/overlay.png'), before)
 

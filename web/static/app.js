@@ -1,4 +1,5 @@
 'use strict';
+import {formatSchedule} from './schedule.js';
 const $ = id => document.getElementById(id);
 const csrf = document.querySelector('meta[name="csrf-token"]').content;
 let model, previewUrl, timer, controller, generation = 0, dirty = false, publishedHash, publishedAt;
@@ -41,7 +42,7 @@ function field(zone, key, title, type = 'text') {
   if (input.tagName === 'INPUT') input.type = type;
   input.value = zone[key];
   if (type === 'number') {input.min = key === 'size' ? 8 : ['width','height'].includes(key) ? 1 : 0; input.max = key === 'size' ? 160 : ['x','width'].includes(key) ? model.width : model.height;}
-  if (key === 'text') input.maxLength = 500;
+  if (key === 'text') input.maxLength = 2000;
   if (key === 'label') input.maxLength = 60;
   input.addEventListener('input', () => {zone[key] = type === 'number' ? Number(input.value) : input.value; changed();});
   label.append(input); return label;
@@ -52,6 +53,16 @@ function cycleInput(key, title) {
   input.addEventListener('input', () => {model.cycle[key] = Number(input.value); changed();});
   label.append(input); return label;
 }
+const cleanPasted = raw => formatSchedule(raw).slice(0, 2000);
+async function pasteSchedule(zone, textarea) {
+  let raw;
+  try {raw = await navigator.clipboard.readText();}
+  catch {textarea.focus(); message('Presse-papiers inaccessible : collez le texte dans le champ, puis touchez « Valider et diffuser ».'); return;}
+  const text = cleanPasted(raw);
+  if (!text) {message('Presse-papiers vide : copiez d’abord le planning sur la page du tournoi.'); return;}
+  zone.text = text; textarea.value = text; changed();
+  $('publish').click();
+}
 function drawEditor() {
   model.cycle ||= {visible: 10, hidden: 20};
   $('cycle').replaceChildren(cycleInput('visible', 'Durée visible (s)'), cycleInput('hidden', 'Durée masquée (s)'));
@@ -60,7 +71,12 @@ function drawEditor() {
   model.zones.forEach((zone, index) => {
     const block = document.createElement('article'); block.className = 'zone';
     const content = document.createElement('div'); content.className = 'zonecontent';
-    content.append(field(zone, 'label', 'Nom de la zone (éditeur uniquement)'), field(zone, 'text', 'Contenu textuel'));
+    const textField = field(zone, 'text', 'Contenu textuel');
+    const paste = document.createElement('button'); paste.type = 'button'; paste.className = 'primary pastebtn';
+    paste.textContent = 'Coller et diffuser'; paste.title = 'Remplace le texte par le presse-papiers (nettoyé) et diffuse immédiatement';
+    paste.onclick = () => pasteSchedule(zone, textField.querySelector('textarea'));
+    content.append(field(zone, 'label', 'Nom de la zone (éditeur uniquement)'), textField);
+    if (zone.paste) content.append(paste);
     const options = document.createElement('div'); options.className = 'zoneoptions';
     const head = document.createElement('div'); head.className = 'zonehead';
     const title = document.createElement('span'); title.className = 'eyebrow'; title.textContent = 'OPTIONS D’AFFICHAGE';
@@ -74,13 +90,17 @@ function drawEditor() {
     const box = document.createElement('input'); box.type = 'checkbox'; box.checked = !!zone.cycle;
     box.addEventListener('change', () => {zone.cycle = box.checked; changed();});
     cyc.append(box, ' Afficher par cycle (apparaît puis disparaît)');
-    options.append(head, grid, colors, cyc);
+    const quick = document.createElement('label'); quick.className = 'check';
+    const quickBox = document.createElement('input'); quickBox.type = 'checkbox'; quickBox.checked = !!zone.paste;
+    quickBox.addEventListener('change', () => {zone.paste = quickBox.checked; drawEditor(); changed();});
+    quick.append(quickBox, ' Collage rapide (bouton « Coller et diffuser » sur cette zone)');
+    options.append(head, grid, colors, cyc, quick);
     block.append(content, options);
     $('zones').append(block);
   });
 }
 function newZone(label, text, x, y, width, height, size) {
-  return {label,text,x,y,width: Math.min(width,model.width-x),height: Math.min(height,model.height-y),size,cycle:false,color:'#FFFFFFFF',background:'#10151BE6'};
+  return {label,text,x,y,width: Math.min(width,model.width-x),height: Math.min(height,model.height-y),size,cycle:false,paste:false,color:'#FFFFFFFF',background:'#10151BE6'};
 }
 $('add').onclick = () => {model.zones.push(newZone('Nouvelle zone','Votre texte',0,0,500,100,36));drawEditor();changed();};
 $('preset').onclick = () => {
