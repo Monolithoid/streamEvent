@@ -122,7 +122,7 @@ $('publish').onclick = async () => {
     else message('Version validée. De nouvelles modifications restent à diffuser.');
   } catch(e) {message(e.message);} finally {$('publish').disabled = !dirty;}
 };
-const tabs = ['stream', 'config', 'overlays', 'admin'];
+const tabs = ['stream', 'overlays', 'config', 'admin'];
 function showTab() {
   const name = tabs.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'stream';
   for (const tab of tabs) {
