@@ -67,9 +67,9 @@ class ConsoleTests(unittest.TestCase):
         return self.client.post(path, json=document, headers={'X-CSRF-Token': 'test-csrf'})
 
     def test_all_sensitive_routes_require_auth(self):
-        for path in ['/api/status', '/api/overlay', '/api/overlay.png', '/api/ingest']:
+        for path in ['/api/status', '/api/overlay', '/api/overlay.png', '/api/ingest', '/api/settings', '/api/admin']:
             self.assertEqual(self.client.get(path).status_code, 401)
-        for path in ['/api/preview', '/api/overlay', '/api/broadcast', '/logout']:
+        for path in ['/api/preview', '/api/overlay', '/api/broadcast', '/api/settings', '/logout']:
             self.assertIn(self.client.post(path, json={}).status_code, (302, 401))
         self.assertEqual(self.client.get('/').status_code, 302)
         with self.client.session_transaction() as session:
@@ -194,3 +194,29 @@ class ConsoleTests(unittest.TestCase):
         with self.client.get('/static/app.js') as response:
             self.assertEqual(response.status_code, 200)
         self.assertIn("frame-ancestors 'none'", self.client.get('/').headers['Content-Security-Policy'])
+
+    def test_youtube_setting_parsing_persistence_and_csp(self):
+        self.authenticate()
+        self.assertEqual(self.client.get('/api/settings').json['embed_url'], '')
+        channel = 'UC' + 'a' * 22
+        for value, kind, ident in [('dQw4w9WgXcQ', 'video', 'dQw4w9WgXcQ'),
+                                   ('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5', 'video', 'dQw4w9WgXcQ'),
+                                   ('https://youtu.be/dQw4w9WgXcQ', 'video', 'dQw4w9WgXcQ'),
+                                   ('https://www.youtube.com/live/dQw4w9WgXcQ?feature=share', 'video', 'dQw4w9WgXcQ'),
+                                   ('https://www.youtube.com/channel/' + channel, 'channel', channel), (channel, 'channel', channel)]:
+            response = self.post('/api/settings', {'youtube': value})
+            self.assertEqual((response.status_code, response.json['youtube']), (200, {'kind': kind, 'id': ident}), value)
+            self.assertTrue(response.json['embed_url'].startswith('https://www.youtube-nocookie.com/embed/'))
+        for bad in ['https://evil.example/watch?v=dQw4w9WgXcQ', 'not a link', 'https://www.youtube.com/watch?v=short', 5]:
+            self.assertEqual(self.post('/api/settings', {'youtube': bad}).status_code, 400, bad)
+        self.assertEqual(self.client.get('/api/settings').json['youtube']['id'], channel)
+        self.assertEqual(self.post('/api/settings', {'youtube': ''}).json['embed_url'], '')
+        self.assertIn('frame-src https://www.youtube-nocookie.com', self.client.get('/').headers['Content-Security-Policy'])
+
+    def test_admin_lists_allowed_accounts_with_presence(self):
+        self.authenticate()
+        users = self.client.get('/api/admin').json['users']
+        self.assertEqual([(u['email'], u['online'], u['sessions']) for u in users], [('admin@example.com', True, 1)])
+        self.client.post('/logout', headers={'X-CSRF-Token': 'test-csrf'})
+        self.authenticate()
+        self.assertEqual(self.client.get('/api/admin').json['users'][0]['sessions'], 1)

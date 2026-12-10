@@ -69,6 +69,54 @@ def validate(document, width, height):
     return {'zones': zones, 'cycle': cycle_clean}
 
 
+YOUTUBE_ID = re.compile(r'[A-Za-z0-9_-]{11}')
+YOUTUBE_CHANNEL = re.compile(r'UC[A-Za-z0-9_-]{22}')
+
+
+def parse_youtube(value):
+    """Return {'kind', 'id'} from a video URL/ID or channel ID; {} clears it."""
+    value = value.strip() if isinstance(value, str) else None
+    if value is None or len(value) > 300:
+        raise ValueError('Lien ou identifiant YouTube invalide.')
+    if not value:
+        return {}
+    if YOUTUBE_CHANNEL.fullmatch(value):
+        return {'kind': 'channel', 'id': value}
+    if YOUTUBE_ID.fullmatch(value):
+        return {'kind': 'video', 'id': value}
+    try:
+        parts = urlsplit(value if '//' in value else '//' + value)
+        host = (parts.hostname or '').lower().removeprefix('www.').removeprefix('m.')
+    except ValueError:
+        raise ValueError('Lien ou identifiant YouTube invalide.') from None
+    candidate = None
+    if host == 'youtu.be':
+        candidate = parts.path.strip('/')
+    elif host in ('youtube.com', 'youtube-nocookie.com', 'studio.youtube.com'):
+        segments = [part for part in parts.path.split('/') if part]
+        if segments[:1] == ['watch']:
+            candidate = re.search(r'(?:^|&)v=([^&]+)', parts.query)
+            candidate = candidate.group(1) if candidate else None
+        elif segments[:1] in (['live'], ['embed'], ['shorts']) and len(segments) > 1:
+            candidate = segments[1]
+        elif segments[:1] == ['channel'] and len(segments) > 1:
+            if YOUTUBE_CHANNEL.fullmatch(segments[1]):
+                return {'kind': 'channel', 'id': segments[1]}
+        elif segments[:1] == ['video'] and len(segments) > 1:
+            candidate = segments[1]
+    if candidate and YOUTUBE_ID.fullmatch(candidate):
+        return {'kind': 'video', 'id': candidate}
+    raise ValueError('Lien ou identifiant YouTube invalide.')
+
+
+def embed_url(youtube):
+    if youtube.get('kind') == 'video':
+        return f"https://www.youtube-nocookie.com/embed/{youtube['id']}?autoplay=1&mute=1&rel=0"
+    if youtube.get('kind') == 'channel':
+        return f"https://www.youtube-nocookie.com/embed/live_stream?channel={youtube['id']}&autoplay=1&mute=1&rel=0"
+    return ''
+
+
 def render(document, base, width, height, font_path, hide_cycle=False):
     image = Image.new('RGBA', (width, height))
     with Image.open(base) as source:
@@ -129,7 +177,17 @@ def create_app(settings=None):
     directory.mkdir(parents=True, exist_ok=True)
     state_file, png = directory / 'state.json', directory / 'overlay.png'
     png_off, cycle_file = directory / 'overlay_off.png', directory / 'overlay_cycle.json'
+    settings_file = directory / 'settings.json'
     lock = threading.Lock()
+    presence, presence_lock = {}, threading.Lock()
+    ONLINE_SECONDS = 15
+
+    def read_settings():
+        try:
+            value = json.loads(settings_file.read_text())
+            return value if isinstance(value, dict) else {}
+        except (OSError, ValueError):
+            return {}
 
     def publish_files(document, content):
         # The relay reloads when overlay.png changes, so write it last.
@@ -154,13 +212,21 @@ def create_app(settings=None):
             return redirect('/login')
         if request.method == 'POST' and not hmac.compare_digest(request.headers.get('X-CSRF-Token', ''), session.get('csrf', '') or 'missing'):
             abort(403)
+        if request.endpoint != 'logout':
+            sid = session.setdefault('sid', secrets.token_urlsafe(12))
+            now = time.time()
+            with presence_lock:
+                known = presence.setdefault(sid, {'email': session['email'], 'since': now})
+                known['last_seen'] = now
+                for key in [key for key, item in presence.items() if now - item['last_seen'] > 3600]:
+                    del presence[key]
 
     @app.after_request
     def headers(response):
         response.headers['Cache-Control'] = 'no-store'
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Referrer-Policy'] = 'no-referrer'
-        response.headers['Content-Security-Policy'] = "default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        response.headers['Content-Security-Policy'] = "default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self'; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         return response
 
     @app.get('/healthz')
@@ -196,6 +262,8 @@ def create_app(settings=None):
 
     @app.post('/logout')
     def logout():
+        with presence_lock:
+            presence.pop(session.get('sid'), None)
         session.clear()
         return {'ok': True}
 
@@ -282,6 +350,39 @@ def create_app(settings=None):
         except OSError:
             return jsonify(error='Impossible de transmettre la commande au relais.'), 503
         return jsonify(command), 202
+
+    @app.get('/api/settings')
+    def get_settings():
+        youtube = read_settings().get('youtube', {})
+        return {'youtube': youtube, 'embed_url': embed_url(youtube)}
+
+    @app.post('/api/settings')
+    def set_settings():
+        document = request.get_json(silent=True)
+        try:
+            if not isinstance(document, dict):
+                raise ValueError('Paramètres invalides.')
+            youtube = parse_youtube(document.get('youtube'))
+        except ValueError as error:
+            return jsonify(error=str(error)), 400
+        with lock:
+            atomic_write(settings_file, json.dumps(dict(read_settings(), youtube=youtube)).encode())
+        return {'youtube': youtube, 'embed_url': embed_url(youtube)}
+
+    @app.get('/api/admin')
+    def admin():
+        # Read-only: access is managed through GOOGLE_ALLOWED_EMAILS.
+        now = time.time()
+        with presence_lock:
+            items = list(presence.values())
+        users = []
+        for email in sorted(allowed):
+            seen = [item for item in items if item['email'] == email]
+            last = max((item['last_seen'] for item in seen), default=None)
+            users.append({'email': email, 'online': last is not None and now - last < ONLINE_SECONDS,
+                          'sessions': sum(now - item['last_seen'] < ONLINE_SECONDS for item in seen),
+                          'last_seen': last, 'since': min((item['since'] for item in seen), default=None)})
+        return {'users': users, 'me': session['email']}
 
     @app.get('/api/status')
     def status():

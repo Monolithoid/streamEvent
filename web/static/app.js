@@ -116,12 +116,64 @@ $('publish').onclick = async () => {
   try {
     const state = await (await api('/api/overlay', model)).json();
     model.revision = state.revision;
-    publishedHash = state.sha256; publishedAt = Date.now(); $('delivery').textContent = 'Vérification de la réception du PNG par le relais…';
+    publishedHash = state.sha256; refreshLiveOverlay(state.sha256); publishedAt = Date.now(); $('delivery').textContent = 'Vérification de la réception du PNG par le relais…';
     $('lastUpdate').textContent = 'Dernière validation : ' + new Date(state.updated_at*1000).toLocaleTimeString('fr-FR');
     if (version === generation) {dirty = false;message('Overlay enregistré. Le statut ci-dessous confirme sa réception par le relais.');}
     else message('Version validée. De nouvelles modifications restent à diffuser.');
   } catch(e) {message(e.message);} finally {$('publish').disabled = !dirty;}
 };
+const tabs = ['stream', 'config', 'overlays', 'admin'];
+function showTab() {
+  const name = tabs.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'stream';
+  for (const tab of tabs) {
+    $('tab-' + tab).hidden = tab !== name;
+    $('tab-btn-' + tab).setAttribute('aria-selected', String(tab === name));
+  }
+  if (name === 'admin') loadAdmin();
+}
+window.addEventListener('hashchange', showTab);
+let overlayHash;
+function refreshLiveOverlay(hash) {
+  if (!hash || hash === overlayHash) return;
+  overlayHash = hash; $('live-overlay').src = '/api/overlay.png?h=' + hash;
+}
+function showEmbed(settings) {
+  const url = settings.embed_url || '';
+  if ($('live-frame').dataset.url !== url) {$('live-frame').dataset.url = url; $('live-frame').src = url || 'about:blank';}
+  $('live-frame').hidden = !url; $('live-empty').hidden = Boolean(url);
+  const youtube = settings.youtube || {};
+  $('yt-input').value = youtube.id || '';
+}
+async function loadSettings() {
+  try {showEmbed(await (await api('/api/settings')).json()); $('yt-save').disabled = false;}
+  catch(e) {$('yt-message').textContent = e.message;}
+}
+$('yt-save').onclick = async () => {
+  $('yt-save').disabled = true;
+  try {
+    showEmbed(await (await api('/api/settings', {youtube: $('yt-input').value})).json());
+    $('yt-message').textContent = $('yt-input').value ? 'Direct enregistré : il s’affiche dans l’onglet Stream.' : 'Lecteur retiré.';
+  } catch(e) {$('yt-message').textContent = e.message;} finally {$('yt-save').disabled = false;}
+};
+function ago(timestamp) {
+  if (!timestamp) return 'Jamais depuis le démarrage';
+  const seconds = Math.max(0, Math.round(Date.now() / 1000 - timestamp));
+  return seconds < 5 ? 'À l’instant' : seconds < 60 ? `Il y a ${seconds} s` : new Date(timestamp * 1000).toLocaleTimeString('fr-FR');
+}
+async function loadAdmin() {
+  try {
+    const data = await (await api('/api/admin')).json();
+    $('admin-list').replaceChildren(...data.users.map(user => {
+      const row = document.createElement('tr'), dot = document.createElement('span');
+      dot.className = 'dot' + (user.online ? ' on' : '');
+      const name = document.createElement('td'); name.textContent = user.email + (user.email === data.me ? ' (vous)' : '');
+      const state = document.createElement('td'); state.append(dot, user.online ? 'Connecté' : 'Hors ligne');
+      const sessions = document.createElement('td'); sessions.textContent = user.sessions;
+      const last = document.createElement('td'); last.textContent = ago(user.last_seen);
+      row.append(name, state, sessions, last); return row;
+    }));
+  } catch(e) {$('admin-list').replaceChildren(); $('admin-list').insertRow().insertCell().textContent = e.message;}
+}
 $('logout').onclick = async () => {try {await api('/logout',{});location.assign('/login');} catch(e) {message(e.message);}};
 function connectionField(title, value, secret = false) {
   const label = document.createElement('label'); label.textContent = title;
@@ -174,6 +226,7 @@ async function status() {
       else if (s.overlay_sha256 === publishedHash) $('delivery').textContent = 'Le relais voit le PNG validé. Prévoir quelques secondes de relecture, puis le délai de la plateforme vidéo.';
       else if (Date.now() - publishedAt > 10000) $('delivery').textContent = 'Le relais ne voit pas le PNG validé. Vérifiez que web et relay partagent le même volume overlay-data et le chemin /data/overlay/overlay.png.';
     }
+    if (!s.stale) refreshLiveOverlay(s.overlay_sha256);
     const available = !s.stale && Boolean(s.run_id) && typeof s.broadcast_enabled === 'boolean';
     $('start-broadcast').disabled = broadcastPending || !available || s.broadcast_enabled;
     $('stop-broadcast').disabled = broadcastPending || !available;
@@ -186,8 +239,8 @@ async function status() {
   } catch(e) {$('start-broadcast').disabled = $('stop-broadcast').disabled = true; $('broadcast-message').textContent = 'Statut de diffusion indisponible.'; $('connection').textContent = 'Statut indisponible'; for (const id of ['state','output','format','bitrate']) $(id).textContent = '—';}
 }
 (async () => {
-  try {model = await (await api('/api/overlay')).json(); $('dimensions').textContent = `${model.width} × ${model.height} · ALPHA`; $('preview').src = '/api/overlay.png';drawEditor();$('preset').disabled = false;$('publish').disabled = true;publishedHash = model.sha256;publishedAt = Date.now();message('Éditeur prêt · ajoutez ou modifiez une zone pour préparer la suite.');if(model.updated_at) $('lastUpdate').textContent = 'Dernière validation : ' + new Date(model.updated_at*1000).toLocaleTimeString('fr-FR');}
+  try {model = await (await api('/api/overlay')).json(); $('dimensions').textContent = `${model.width} × ${model.height} · ALPHA`; $('preview').src = '/api/overlay.png';drawEditor();$('preset').disabled = false;$('publish').disabled = true;publishedHash = model.sha256;refreshLiveOverlay(model.sha256);publishedAt = Date.now();message('Éditeur prêt · ajoutez ou modifiez une zone pour préparer la suite.');if(model.updated_at) $('lastUpdate').textContent = 'Dernière validation : ' + new Date(model.updated_at*1000).toLocaleTimeString('fr-FR');}
   catch(e) {message(e.message);$('add').disabled = true;$('preset').disabled = true;$('publish').disabled = true;}
-  await Promise.all([status(), loadIngest()]);setInterval(status,3000);
+  showTab();await Promise.all([status(), loadIngest(), loadSettings()]);setInterval(status,3000);setInterval(() => {if (location.hash === '#admin') loadAdmin();},5000);
 })();
 window.addEventListener('beforeunload', e => {if(dirty) {e.preventDefault();e.returnValue = '';}});
