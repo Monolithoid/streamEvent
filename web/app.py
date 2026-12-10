@@ -52,9 +52,10 @@ def validate(document, width, height):
             if not isinstance(value, str) or not re.fullmatch(r'#[0-9a-fA-F]{8}', value):
                 raise ValueError('Couleur attendue au format #RRGGBBAA.')
             cleaned[key] = value
-        if type(zone.get('cycle', False)) is not bool:
-            raise ValueError('Champ cycle invalide.')
-        cleaned['cycle'] = zone.get('cycle', False)
+        for flag in ('cycle', 'paste'):
+            if type(zone.get(flag, False)) is not bool:
+                raise ValueError(f'Champ {flag} invalide.')
+            cleaned[flag] = zone.get(flag, False)
         zones.append(cleaned)
     cycle = document.get('cycle', {'visible': 10, 'hidden': 20})
     if not isinstance(cycle, dict):

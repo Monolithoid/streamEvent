@@ -27,7 +27,7 @@ class ConsoleTests(unittest.TestCase):
         self.app = create_app(self.settings)
         self.client = self.app.test_client()
         self.zone = dict(label='Score', text='Équipe 12 – 8', x=10, y=10, width=280, height=60,
-                         size=20, cycle=False, color='#FFFFFFFF', background='#12345680')
+                         size=20, cycle=False, paste=False, color='#FFFFFFFF', background='#12345680')
 
     def test_cycle_zones_are_hidden_in_off_frame_and_timings_published(self):
         self.authenticate()

@@ -253,7 +253,7 @@ disabled. The cycle restarts from the visible phase whenever the relay restarts.
 
 ## Pasting a schedule (phone-friendly)
 
-Each text zone has a **Coller et diffuser** button. Copy the schedule text on the
+Tick **Collage rapide** in the options of a text zone to give it a **Coller et diffuser** button (off by default, so the score or title cannot be overwritten by mistake). Copy the schedule text on the
 tournament page, open the console, and tap the button: the clipboard content
 replaces the zone text and the overlay is published immediately. A schedule copied
 from the tournament page is reformatted to one line per match, for example

@@ -75,7 +75,8 @@ function drawEditor() {
     const paste = document.createElement('button'); paste.type = 'button'; paste.className = 'primary pastebtn';
     paste.textContent = 'Coller et diffuser'; paste.title = 'Remplace le texte par le presse-papiers (nettoyé) et diffuse immédiatement';
     paste.onclick = () => pasteSchedule(zone, textField.querySelector('textarea'));
-    content.append(field(zone, 'label', 'Nom de la zone (éditeur uniquement)'), textField, paste);
+    content.append(field(zone, 'label', 'Nom de la zone (éditeur uniquement)'), textField);
+    if (zone.paste) content.append(paste);
     const options = document.createElement('div'); options.className = 'zoneoptions';
     const head = document.createElement('div'); head.className = 'zonehead';
     const title = document.createElement('span'); title.className = 'eyebrow'; title.textContent = 'OPTIONS D’AFFICHAGE';
@@ -89,13 +90,17 @@ function drawEditor() {
     const box = document.createElement('input'); box.type = 'checkbox'; box.checked = !!zone.cycle;
     box.addEventListener('change', () => {zone.cycle = box.checked; changed();});
     cyc.append(box, ' Afficher par cycle (apparaît puis disparaît)');
-    options.append(head, grid, colors, cyc);
+    const quick = document.createElement('label'); quick.className = 'check';
+    const quickBox = document.createElement('input'); quickBox.type = 'checkbox'; quickBox.checked = !!zone.paste;
+    quickBox.addEventListener('change', () => {zone.paste = quickBox.checked; drawEditor(); changed();});
+    quick.append(quickBox, ' Collage rapide (bouton « Coller et diffuser » sur cette zone)');
+    options.append(head, grid, colors, cyc, quick);
     block.append(content, options);
     $('zones').append(block);
   });
 }
 function newZone(label, text, x, y, width, height, size) {
-  return {label,text,x,y,width: Math.min(width,model.width-x),height: Math.min(height,model.height-y),size,cycle:false,color:'#FFFFFFFF',background:'#10151BE6'};
+  return {label,text,x,y,width: Math.min(width,model.width-x),height: Math.min(height,model.height-y),size,cycle:false,paste:false,color:'#FFFFFFFF',background:'#10151BE6'};
 }
 $('add').onclick = () => {model.zones.push(newZone('Nouvelle zone','Votre texte',0,0,500,100,36));drawEditor();changed();};
 $('preset').onclick = () => {
