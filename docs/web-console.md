@@ -206,6 +206,23 @@ Depending on the auto-start/auto-stop options in YouTube Studio, you may need to
 start or end the event in Studio. If auto-stop ends the event, a new relay start
 does not guarantee that it resumes.
 
+## Console tabs
+
+The console is split into four tabs (`#stream`, `#config`, `#overlays`, `#admin`):
+
+- **Stream**: relay status, the Start/Stop YouTube buttons, the embedded YouTube
+  live player and, below it, the overlay currently broadcast.
+- **Configuration**: the ingest settings to copy into the phone app, and the YouTube
+  live shown in the Stream tab. Paste a watch/live/`youtu.be` link, a video ID, or a
+  channel ID (`UC…`) to follow that channel's current live. It is stored in
+  `settings.json` on the `overlay-data` volume. The player uses
+  `youtube-nocookie.com`, allowed by the CSP `frame-src`.
+- **Overlays**: overlay preview and the text-zone editor.
+- **Admin**: read-only list of the accounts in `GOOGLE_ALLOWED_EMAILS` with their
+  presence (active within the last 15 seconds), session count and last activity.
+  Presence is kept in memory by the single web worker and resets on restart. Access is
+  still managed through the environment variable.
+
 ## Preparing and broadcasting an overlay
 
 - Add areas or choose « Créer un tableau de score » (create a scoreboard).
