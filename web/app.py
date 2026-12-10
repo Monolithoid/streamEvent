@@ -35,7 +35,7 @@ def validate(document, width, height):
         if not isinstance(zone, dict):
             raise ValueError('Zone invalide.')
         cleaned = {}
-        for key, limit in [('label', 60), ('text', 500)]:
+        for key, limit in [('label', 60), ('text', 2000)]:
             value = zone.get(key)
             if not isinstance(value, str) or len(value) > limit or any(ord(c) < 32 and c != '\n' for c in value):
                 raise ValueError(f'Champ {key} invalide (maximum {limit} caractères).')
@@ -106,7 +106,7 @@ def create_app(settings=None):
         STATUS_FILE=os.getenv('RELAY_STATUS_FILE', '/data/status/relay.json'),
         FONT_PATH=os.getenv('OVERLAY_FONT', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'),
         WIDTH=int(os.getenv('WIDTH', '1920')), HEIGHT=int(os.getenv('HEIGHT', '1080')),
-        MAX_CONTENT_LENGTH=65536, SESSION_COOKIE_SECURE=True,
+        MAX_CONTENT_LENGTH=262144, SESSION_COOKIE_SECURE=True,
         SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax',
         PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
     )

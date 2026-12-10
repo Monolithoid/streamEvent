@@ -43,6 +43,13 @@ class ConsoleTests(unittest.TestCase):
         self.assertGreater(full.getpixel((20, 20))[3], 0)
         self.assertEqual(off.getpixel((20, 20))[3], 0)
 
+    def test_text_limit_is_2000_characters(self):
+        self.authenticate()
+        ok = dict(self.zone, text='a' * 2000)
+        self.assertEqual(self.post('/api/overlay', dict(zones=[ok], revision=0, cycle=dict(visible=5, hidden=7))).status_code, 200)
+        bad = dict(self.zone, text='a' * 2001)
+        self.assertEqual(self.post('/api/preview', dict(zones=[bad], revision=1, cycle=dict(visible=5, hidden=7))).status_code, 400)
+
     def test_invalid_cycle_duration_is_rejected(self):
         self.authenticate()
         document = dict(zones=[self.zone], revision=0, cycle=dict(visible=0, hidden=7))
@@ -101,7 +108,7 @@ class ConsoleTests(unittest.TestCase):
         before = self.get_bytes('/api/overlay.png')
         for document in [None, {}, {'zones': [dict(self.zone, x=319)]},
                          {'zones': [dict(self.zone, color='red')]}, {'zones': [self.zone]*25},
-                         {'zones': [dict(self.zone, text='x'*501)]}]:
+                         {'zones': [dict(self.zone, text='x'*2001)]}]:
             self.assertEqual(self.post('/api/overlay', document).status_code, 400)
         self.assertEqual(self.get_bytes('/api/overlay.png'), before)
 

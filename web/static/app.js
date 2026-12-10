@@ -41,7 +41,7 @@ function field(zone, key, title, type = 'text') {
   if (input.tagName === 'INPUT') input.type = type;
   input.value = zone[key];
   if (type === 'number') {input.min = key === 'size' ? 8 : ['width','height'].includes(key) ? 1 : 0; input.max = key === 'size' ? 160 : ['x','width'].includes(key) ? model.width : model.height;}
-  if (key === 'text') input.maxLength = 500;
+  if (key === 'text') input.maxLength = 2000;
   if (key === 'label') input.maxLength = 60;
   input.addEventListener('input', () => {zone[key] = type === 'number' ? Number(input.value) : input.value; changed();});
   label.append(input); return label;
@@ -52,6 +52,18 @@ function cycleInput(key, title) {
   input.addEventListener('input', () => {model.cycle[key] = Number(input.value); changed();});
   label.append(input); return label;
 }
+function cleanPasted(raw) {
+  return raw.replace(/\r/g, '').split('\n').map(line => line.replace(/[\u0000-\u001f\u00a0]+/g, ' ').replace(/ {2,}/g, ' ').trim()).filter(Boolean).join('\n').slice(0, 2000);
+}
+async function pasteSchedule(zone, textarea) {
+  let raw;
+  try {raw = await navigator.clipboard.readText();}
+  catch {textarea.focus(); message('Presse-papiers inaccessible : collez le texte dans le champ, puis touchez « Valider et diffuser ».'); return;}
+  const text = cleanPasted(raw);
+  if (!text) {message('Presse-papiers vide : copiez d’abord le planning sur la page du tournoi.'); return;}
+  zone.text = text; textarea.value = text; changed();
+  $('publish').click();
+}
 function drawEditor() {
   model.cycle ||= {visible: 10, hidden: 20};
   $('cycle').replaceChildren(cycleInput('visible', 'Durée visible (s)'), cycleInput('hidden', 'Durée masquée (s)'));
@@ -60,7 +72,11 @@ function drawEditor() {
   model.zones.forEach((zone, index) => {
     const block = document.createElement('article'); block.className = 'zone';
     const content = document.createElement('div'); content.className = 'zonecontent';
-    content.append(field(zone, 'label', 'Nom de la zone (éditeur uniquement)'), field(zone, 'text', 'Contenu textuel'));
+    const textField = field(zone, 'text', 'Contenu textuel');
+    const paste = document.createElement('button'); paste.type = 'button'; paste.className = 'primary pastebtn';
+    paste.textContent = 'Coller et diffuser'; paste.title = 'Remplace le texte par le presse-papiers (nettoyé) et diffuse immédiatement';
+    paste.onclick = () => pasteSchedule(zone, textField.querySelector('textarea'));
+    content.append(field(zone, 'label', 'Nom de la zone (éditeur uniquement)'), textField, paste);
     const options = document.createElement('div'); options.className = 'zoneoptions';
     const head = document.createElement('div'); head.className = 'zonehead';
     const title = document.createElement('span'); title.className = 'eyebrow'; title.textContent = 'OPTIONS D’AFFICHAGE';
