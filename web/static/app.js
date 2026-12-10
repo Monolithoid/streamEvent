@@ -1,4 +1,5 @@
 'use strict';
+import {formatSchedule} from './schedule.js';
 const $ = id => document.getElementById(id);
 const csrf = document.querySelector('meta[name="csrf-token"]').content;
 let model, previewUrl, timer, controller, generation = 0, dirty = false, publishedHash, publishedAt;
@@ -52,9 +53,7 @@ function cycleInput(key, title) {
   input.addEventListener('input', () => {model.cycle[key] = Number(input.value); changed();});
   label.append(input); return label;
 }
-function cleanPasted(raw) {
-  return raw.replace(/\r/g, '').split('\n').map(line => line.replace(/[\u0000-\u001f\u00a0]+/g, ' ').replace(/ {2,}/g, ' ').trim()).filter(Boolean).join('\n').slice(0, 2000);
-}
+const cleanPasted = raw => formatSchedule(raw).slice(0, 2000);
 async function pasteSchedule(zone, textarea) {
   let raw;
   try {raw = await navigator.clipboard.readText();}

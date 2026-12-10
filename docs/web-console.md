@@ -255,8 +255,11 @@ disabled. The cycle restarts from the visible phase whenever the relay restarts.
 
 Each text zone has a **Coller et diffuser** button. Copy the schedule text on the
 tournament page, open the console, and tap the button: the clipboard content
-replaces the zone text, blank lines and extra spaces are removed, and the overlay
-is published immediately. Text is limited to 2000 characters per zone, and it is
+replaces the zone text and the overlay is published immediately. A schedule copied
+from the tournament page is reformatted to one line per match, for example
+`20:00 T2 ESSEC-1 8-6 LOUVRES-2 · Pool B` (24-hour time; court and scores are
+omitted when the page does not show them yet, giving `20:00 ESSEC-1 – LOUVRES-2`).
+Any other text only has its blank lines and extra spaces removed. Text is limited to 2000 characters per zone, and it is
 clipped to the zone size, so size the zone for the expected number of lines.
 
 The browser may ask permission to read the clipboard the first time. If it is
